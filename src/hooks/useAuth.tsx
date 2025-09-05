@@ -12,9 +12,6 @@ import useFireBase from './useFireBase';
 import { App } from 'antd';
 import useUser from './useUser';
 import { User } from '../utils/auth.types';
-import axios from 'axios';
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001';
 
 export default function useAuth() {
   const { message } = App.useApp();
@@ -56,16 +53,9 @@ export default function useAuth() {
     try {
       const provider = new GoogleAuthProvider();
       const result = await signInWithPopup(firebaseAuth, provider);
-      const idToken = await result.user.getIdToken();
-
-      const response = await axios.post(`${API_BASE_URL}/auth/google`, { idToken });
-      const { token, user: userData } = response.data;
-
-      setUser(userData);
-      localStorage.setItem('authToken', token);
       setLoading(false);
       return result;
-    } catch (error) {
+    } catch {
       message.error('Error signing in with Google');
       setLoading(false);
     }
@@ -79,16 +69,14 @@ export default function useAuth() {
 
     setLoading(true);
     try {
-      const response = await axios.post(`${API_BASE_URL}/auth/phone`, {
+      const confirmationResult = await signInWithPhoneNumber(
+        firebaseAuth,
         phoneNumber,
-      });
-
-      if (response.data.sessionInfo) {
-        localStorage.setItem('phoneSessionInfo', response.data.sessionInfo);
-        setLoading(false);
-        return { verificationId: response.data.sessionInfo };
-      }
-    } catch (error) {
+        recaptchaVerifier
+      );
+      setLoading(false);
+      return confirmationResult;
+    } catch {
       message.error('Error signing in with phone number');
       setLoading(false);
     }
@@ -97,59 +85,47 @@ export default function useAuth() {
   async function firebaseLoginAnonymously() {
     setLoading(true);
     try {
-      const response = await axios.post(`${API_BASE_URL}/auth/anonymous`);
-      const { token, user: userData } = response.data;
-
-      setUser(userData);
-      localStorage.setItem('authToken', token);
+      const result = await signInAnonymously(firebaseAuth);
       setLoading(false);
-      return response.data;
-    } catch (error) {
+      return result;
+    } catch {
       message.error('Error signing in anonymously');
       setLoading(false);
     }
   }
 
-  const firebaseLogout = async () => {
-    try {
-      const currentUser = firebaseAuth.currentUser;
-      if (currentUser) {
-        await axios.post(`${API_BASE_URL}/auth/logout`, {
-          uid: currentUser.uid,
-        });
-      }
-
-      await signOut(firebaseAuth);
-      setUser(null);
-      localStorage.removeItem('authToken');
-    } catch (error) {
-      console.error('Error during logout:', error);
-    }
+  const firebaseLogout = () => {
+    setUser(null);
+    return signOut(firebaseAuth);
   };
 
   useEffect(() => {
-    const token = localStorage.getItem('authToken');
-    if (token) {
-      axios
-        .post(`${API_BASE_URL}/auth/verify`, { token })
-        .then(response => {
-          setUser(response.data.user);
-        })
-        .catch(() => {
-          localStorage.removeItem('authToken');
-          setUser(null);
-        })
-        .finally(() => {
-          setLoading(false);
-        });
-    } else {
-      setLoading(false);
-    }
-
     const unsubscribe = onAuthStateChanged(firebaseAuth, async currentUser => {
-      if (!currentUser) {
+      setLoading(true);
+      if (currentUser) {
+        const { displayName, email, phoneNumber, uid, isAnonymous, providerData } = currentUser;
+
+        const user: User = {
+          uuid: uid,
+          name: displayName,
+          email: email || undefined,
+          phone: phoneNumber || undefined,
+          isAnonymous,
+          providerType: (providerData[0]?.providerId === 'google.com'
+            ? 'Google'
+            : phoneNumber
+            ? 'PhoneNumber'
+            : isAnonymous
+            ? 'Anonymous'
+            : 'default') as User['providerType'],
+          recipes: [],
+        };
+
+        setUser(user);
+      } else {
         setUser(null);
       }
+      setLoading(false);
     });
 
     return () => unsubscribe();
