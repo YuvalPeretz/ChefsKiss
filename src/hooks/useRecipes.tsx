@@ -9,7 +9,7 @@ type useRecipesProps = {};
 
 const collectionName = "recipes";
 
-export default function useRecipes({}: useRecipesProps = {}) {
+export default function useRecipes({ }: useRecipesProps = {}) {
   const db = useDB();
   const setRecipes = useAtom(recipesAtom)[1];
 

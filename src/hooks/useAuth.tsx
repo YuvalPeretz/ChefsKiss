@@ -114,10 +114,10 @@ export default function useAuth() {
           providerType: (providerData[0]?.providerId === 'google.com'
             ? 'Google'
             : phoneNumber
-            ? 'PhoneNumber'
-            : isAnonymous
-            ? 'Anonymous'
-            : 'default') as User['providerType'],
+              ? 'PhoneNumber'
+              : isAnonymous
+                ? 'Anonymous'
+                : 'default') as User['providerType'],
           recipes: [],
         };
 

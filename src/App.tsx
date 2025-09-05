@@ -25,7 +25,7 @@ function App() {
 
   useEffect(() => {
     refreshRecipes();
-  }, [refreshRecipes]);
+  }, []);
 
   return (
     <ConfigProvider
