@@ -1,4 +1,4 @@
-import { Button, Flex, Form, message, Modal, Space, Steps, theme } from "antd";
+import { Button, Flex, Form, Modal, Space, Steps, theme } from "antd";
 import { useAtom } from "jotai";
 import { currentRecipeAtom, isModalVisibleAtom, isViewModalVisibleAtom, currentStepAtom } from "../../atom";
 import { Recipe } from "../../utils/types";
@@ -8,10 +8,12 @@ import Ingredients from "./Ingredients/Ingredients";
 import RecipeSteps from "./RecipeSteps/RecipeSteps";
 import { useEffect, useState } from "react";
 
-type EditAddRecipeProps = {};
+type EditAddRecipeProps = {
+  ownerId: string;
+};
 
-export default function EditAddRecipe({ }: EditAddRecipeProps) {
-  const { addRecipe, updateRecipe, refreshRecipes } = useRecipes();
+export default function EditAddRecipe({ ownerId }: EditAddRecipeProps) {
+  const { addRecipe, updateRecipe } = useRecipes();
   const [form] = Form.useForm();
   const [currentRecipe, setCurrentRecipe] = useAtom(currentRecipeAtom);
   const [isModalVisible, setIsModalVisible] = useAtom(isModalVisibleAtom);
@@ -68,13 +70,9 @@ export default function EditAddRecipe({ }: EditAddRecipeProps) {
         };
 
         if (currentRecipe) {
-          // Edit existing recipe
-          updateRecipe(currentRecipe.id, newRecipe).then(() =>
-            refreshRecipes().then(message.success("מתכון עודכן בהצלחה"))
-          );
+          void updateRecipe(currentRecipe.id, newRecipe);
         } else {
-          // Add new recipe
-          addRecipe(newRecipe).then(() => refreshRecipes().then(message.success("מתכון נוסף בהצלחה")));
+          void addRecipe(newRecipe);
         }
         setIsModalVisible(false);
         form.resetFields();
@@ -147,7 +145,7 @@ export default function EditAddRecipe({ }: EditAddRecipeProps) {
       />
       <Form form={form} onFinish={handleSubmit} layout="vertical" onValuesChange={() => setHasUnsavedChanges(true)}>
         <div style={{ display: currentStep === 0 ? "block" : "none" }}>
-          <BasicInfo form={form} />
+          <BasicInfo form={form} ownerId={ownerId} />
         </div>
         <div style={{ display: currentStep === 1 ? "block" : "none" }}>
           <Ingredients form={form} />

@@ -170,7 +170,7 @@ The raw text:
 
 const validUnits = Object.keys(unitOptions);
 
-function isValidUnit(unit: unknown): unit is keyof typeof unitOptions {
+export function isValidUnit(unit: unknown): unit is keyof typeof unitOptions {
   return typeof unit === 'string' && validUnits.includes(unit);
 }
 

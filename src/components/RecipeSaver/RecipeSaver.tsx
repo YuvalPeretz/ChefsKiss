@@ -1,22 +1,24 @@
-import { Layout } from "antd";
-import CustomHeader from "./CustomHeader/CustomHeader";
-import Recipes from "./Recipes/Recipes";
-import EditAddRecipe from "../EditAddRecipe/EditAddRecipe";
-import RecipeViewer from "../RecipeViewer/RecipeViewer";
+import useUser from "../../hooks/useUser";
+import { usePublicUserProfile } from "../../hooks/usePublicUserProfile";
+import OwnerRecipeWorkspace from "../UserRecipePage/OwnerRecipeWorkspace";
 
 type RecipeSaverProps = {};
 
-const { Content } = Layout;
+export default function RecipeSaver({}: RecipeSaverProps) {
+  const { user } = useUser();
+  const pageUserId = user?.uuid;
+  const { profile, loading: profileLoading, refetch } = usePublicUserProfile(pageUserId);
 
-export default function RecipeSaver({ }: RecipeSaverProps) {
+  if (!pageUserId) {
+    return null;
+  }
+
   return (
-    <Layout style={{ height: "100vh", maxHeight: "100vh", width: "100%" }}>
-      <CustomHeader />
-      <Content style={{ overflowY: "auto", height: "100%" }}>
-        <Recipes />
-      </Content>
-      <EditAddRecipe />
-      <RecipeViewer />
-    </Layout>
+    <OwnerRecipeWorkspace
+      pageUserId={pageUserId}
+      profile={profile}
+      profileLoading={profileLoading}
+      onProfileSaved={refetch}
+    />
   );
 }

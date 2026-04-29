@@ -1,7 +1,6 @@
 import { atom } from "jotai";
 import { Recipe } from "../utils/types";
 
-export const recipesAtom = atom<Recipe[] | null>(null);
 export const searchQueryAtom = atom("");
 export const isModalVisibleAtom = atom(false);
 export const isViewModalVisibleAtom = atom(false);

@@ -1,11 +1,14 @@
 import { Button, Card, Flex, Form, Input, Space, Typography, theme } from 'antd';
 import { GoogleOutlined, PhoneOutlined, UserOutlined } from '@ant-design/icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import useAuth from '../../hooks/useAuth';
+import useUser from '../../hooks/useUser';
+import { useNavigate } from 'react-router';
 
 const { Title, Text } = Typography;
 
 export default function Login() {
+  const navigate = useNavigate();
   const [phoneNumber, setPhoneNumber] = useState('');
   const [confirmationCode, setConfirmationCode] = useState('');
   const [showConfirmation, setShowConfirmation] = useState(false);
@@ -15,6 +18,13 @@ export default function Login() {
 
   const { firebaseLoginWithGoogle, firebaseLoginWithPhone, firebaseLoginAnonymously, loading } =
     useAuth();
+  const { user } = useUser();
+
+  useEffect(() => {
+    if (user?.uuid) {
+      navigate(`/recipesPage/${user.uuid}`, { replace: true });
+    }
+  }, [navigate, user?.uuid]);
 
   const handlePhoneSubmit = async () => {
     if (!phoneNumber) return;

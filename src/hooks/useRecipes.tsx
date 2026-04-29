@@ -1,72 +1,117 @@
-import { addDoc, collection, deleteDoc, doc, getDocs, setDoc } from "firebase/firestore";
+import type { QueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { collection, deleteDoc, doc, setDoc } from "firebase/firestore";
+import { message } from "antd";
+import { useCallback } from "react";
+import { recipeToFirestorePayload } from "../api/recipesFirestore";
+import { queryKeys } from "../lib/queryKeys";
 import useDB from "./useDB";
 import { Recipe } from "../utils/types";
-import { message } from "antd";
-import { useAtom } from "jotai";
-import { recipesAtom } from "../atom";
+import { normalizeForSearch } from "../utils/recipeSearchIndex";
+import useUser from "./useUser";
 
 type useRecipesProps = {};
 
 const collectionName = "recipes";
 
-export default function useRecipes({ }: useRecipesProps = {}) {
+function invalidateAfterRecipeWrite(queryClient: QueryClient, ownerId: string) {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.recipes.byOwner(ownerId) });
+  void queryClient.invalidateQueries({ queryKey: ["recipeSearch"] });
+}
+
+export default function useRecipes({}: useRecipesProps = {}) {
   const db = useDB();
-  const setRecipes = useAtom(recipesAtom)[1];
+  const queryClient = useQueryClient();
+  const { user } = useUser();
 
-  async function getRecipes(): Promise<Recipe[]> {
-    try {
+  const addRecipeMutation = useMutation({
+    mutationFn: async (recipe: Recipe) => {
+      if (!user) {
+        message.error("עליך להתחבר כדי להוסיף מתכון.");
+        throw new Error("unauthorized");
+      }
+      const nameLower = normalizeForSearch(recipe.name || "");
       const recipesCollection = collection(db, collectionName);
-      const recipes = await getDocs(recipesCollection);
-
-      return recipes.docs.map((doc) => {
-        const data = JSON.parse((doc.data().data as string) || "");
-        return {
-          id: doc.id,
-          ...data,
-        };
-      }) as Recipe[];
-    } catch (error) {
-      console.log(error);
-      return [];
-    }
-  }
-
-  async function addRecipe(recipe: Recipe) {
-    try {
-      const recipesCollection = collection(db, collectionName);
-      await addDoc(recipesCollection, { data: JSON.stringify(recipe) });
-    } catch (error) {
+      const newRef = doc(recipesCollection);
+      const payload = recipeToFirestorePayload(recipe, {
+        id: newRef.id,
+        ownerId: user.uuid,
+        nameLower,
+      });
+      await setDoc(newRef, payload);
+    },
+    onSuccess: () => {
+      if (!user) return;
+      invalidateAfterRecipeWrite(queryClient, user.uuid);
+      message.success("מתכון נוסף בהצלחה");
+    },
+    onError: (error: unknown) => {
+      if (error instanceof Error && error.message === "unauthorized") return;
       message.error("העלאת מתכון נכשלה: " + error);
-    }
-  }
+    },
+  });
 
-  async function updateRecipe(id: string, updatedRecipe: Recipe) {
-    try {
+  const updateRecipeMutation = useMutation({
+    mutationFn: async ({ id, recipe }: { id: string; recipe: Recipe }) => {
+      if (!user) {
+        message.error("עליך להתחבר כדי לעדכן מתכון.");
+        throw new Error("unauthorized");
+      }
+      if (recipe.ownerId && recipe.ownerId !== user.uuid) {
+        message.error("אין לך הרשאה לעדכן מתכון זה.");
+        throw new Error("forbidden");
+      }
+      const nameLower = normalizeForSearch(recipe.name || "");
+      const payload = recipeToFirestorePayload(recipe, {
+        id,
+        ownerId: user.uuid,
+        nameLower,
+      });
       const documentRef = doc(db, collectionName, id);
-      await setDoc(documentRef, { data: JSON.stringify(updatedRecipe) }, { merge: true });
-      message.success("המתכון עודכן בהצלחה!");
-    } catch (error) {
+      await setDoc(documentRef, payload, { merge: true });
+    },
+    onSuccess: () => {
+      if (!user) return;
+      invalidateAfterRecipeWrite(queryClient, user.uuid);
+      message.success("מתכון עודכן בהצלחה");
+    },
+    onError: (error: unknown) => {
+      if (error instanceof Error && (error.message === "unauthorized" || error.message === "forbidden"))
+        return;
       message.error("עדכון מתכון נכשל: " + error);
-    }
-  }
+    },
+  });
 
-  async function removeRecipe(id: string) {
-    try {
+  const removeRecipeMutation = useMutation({
+    mutationFn: async ({ id }: { id: string }) => {
       await deleteDoc(doc(db, collectionName, id));
-    } catch (error) {
+    },
+    onError: (error: unknown) => {
       message.error("מחיקת מתכון נכשלה: " + error);
-    }
-  }
+    },
+  });
 
-  async function refreshRecipes() {
-    await getRecipes().then(setRecipes);
-  }
+  const addRecipe = useCallback(
+    (recipe: Recipe) => addRecipeMutation.mutateAsync(recipe),
+    [addRecipeMutation]
+  );
+
+  const updateRecipe = useCallback(
+    (id: string, updatedRecipe: Recipe) => updateRecipeMutation.mutateAsync({ id, recipe: updatedRecipe }),
+    [updateRecipeMutation]
+  );
+
+  const removeRecipe = useCallback(
+    async (id: string, ownerId: string) => {
+      await removeRecipeMutation.mutateAsync({ id });
+      invalidateAfterRecipeWrite(queryClient, ownerId);
+    },
+    [queryClient, removeRecipeMutation]
+  );
 
   return {
-    getRecipes,
     addRecipe,
     removeRecipe,
-    refreshRecipes,
     updateRecipe,
   };
 }

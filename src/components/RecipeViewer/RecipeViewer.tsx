@@ -3,6 +3,8 @@ import { Checkbox, Descriptions, Flex, Image, List, Modal, Space, Tag, theme, Ty
 import { useAtom } from "jotai";
 import { FaExclamation, FaQuestion, FaUtensils } from "react-icons/fa";
 import { currentRecipeAtom, isModalVisibleAtom, isViewModalVisibleAtom, currentStepAtom } from "../../atom";
+import { useParams, useSearchParams } from "react-router";
+import { RECIPE_VIEW_QUERY_KEY } from "../../utils/recipeNavigation";
 import { unitOptions } from "../../utils/utils";
 import OverflowTags from "../OverflowTags/OverflowTags";
 
@@ -11,6 +13,8 @@ type RecipeViewerProps = {};
 const { Title, Text } = Typography;
 
 export default function RecipeViewer({ }: RecipeViewerProps) {
+  const { userId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [currentRecipe, setCurrentRecipe] = useAtom(currentRecipeAtom);
   const setIsModalVisible = useAtom(isModalVisibleAtom)[1];
   const [isViewModalVisible, setIsViewModalVisible] = useAtom(isViewModalVisibleAtom);
@@ -24,6 +28,16 @@ export default function RecipeViewer({ }: RecipeViewerProps) {
     setIsViewModalVisible(false);
     setCurrentRecipe(null);
     setCurrentStep(0);
+    if (userId && searchParams.get(RECIPE_VIEW_QUERY_KEY)) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete(RECIPE_VIEW_QUERY_KEY);
+          return next;
+        },
+        { replace: true }
+      );
+    }
   };
 
   const highlightIngredients = (description: string, ingredients: string[]) => {

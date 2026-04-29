@@ -8,17 +8,21 @@ import {
   signInWithPhoneNumber,
   RecaptchaVerifier,
 } from 'firebase/auth';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import useFireBase from './useFireBase';
 import { App } from 'antd';
 import useUser from './useUser';
-import { User } from '../utils/auth.types';
+import { User, UserProfileDoc } from '../utils/auth.types';
+import { buildUserProfileSearchPrefixes } from '../utils/userProfileSearch';
 
 export default function useAuth() {
   const { message } = App.useApp();
-  const { firebaseAuth } = useFireBase();
+  const { firebaseAuth, firebaseDB } = useFireBase();
   const { setUser, user } = useUser();
   const [loading, setLoading] = useState(true);
   const [recaptchaVerifier, setRecaptchaVerifier] = useState<RecaptchaVerifier | null>(null);
+
+  const normalizeForSearch = (value: string) => value.trim().toLowerCase();
 
   // Initialize recaptcha verifier
   useEffect(() => {
@@ -105,6 +109,37 @@ export default function useAuth() {
       if (currentUser) {
         const { displayName, email, phoneNumber, uid, isAnonymous, providerData } = currentUser;
 
+        let roles: string[] | undefined;
+        try {
+          const userDocRef = doc(firebaseDB, 'users', uid);
+          const existing = await getDoc(userDocRef);
+          const existingData = (existing.exists() ? (existing.data() as Partial<UserProfileDoc>) : undefined) || {};
+          roles = Array.isArray(existingData.roles) ? existingData.roles : undefined;
+
+          // Seed display name from Auth only when the Firestore doc does not exist yet,
+          // so ProfileEditModal / richer profile fields are never overwritten on login.
+          if (!existing.exists()) {
+            const dn = displayName || email || phoneNumber || null;
+            const displayNameLower = normalizeForSearch(dn || uid);
+            const upsert: Partial<UserProfileDoc> = {
+              displayName: dn,
+              displayNameLower,
+              searchPrefixes: buildUserProfileSearchPrefixes({
+                displayName: dn,
+                tagline: null,
+                about: null,
+                focusTags: [],
+                alsoKnownAs: [],
+                websiteUrl: null,
+                socialLinks: [],
+              }),
+            };
+            await setDoc(userDocRef, upsert, { merge: true });
+          }
+        } catch (e) {
+          console.warn('Failed to read/upsert user profile:', e);
+        }
+
         const user: User = {
           uuid: uid,
           name: displayName,
@@ -119,6 +154,7 @@ export default function useAuth() {
                 ? 'Anonymous'
                 : 'default') as User['providerType'],
           recipes: [],
+          roles,
         };
 
         setUser(user);

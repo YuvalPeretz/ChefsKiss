@@ -1,37 +1,46 @@
 import { DeleteOutlined, EditOutlined, EyeOutlined, MoreOutlined } from '@ant-design/icons';
-import { Button, Dropdown, Empty, Flex, Image, message, Spin, theme, Typography } from 'antd';
+import { Button, Dropdown, Empty, Flex, Grid, Image, message, Spin, theme, Typography } from 'antd';
 import { useAtom } from 'jotai';
 import {
-  recipesAtom,
   searchQueryAtom,
   currentRecipeAtom,
-  isViewModalVisibleAtom,
   isModalVisibleAtom,
   currentStepAtom,
 } from '../../../atom';
 import { Recipe } from '../../../utils/types';
 import useRecipes from '../../../hooks/useRecipes';
+import { useOwnerRecipes } from '../../../hooks/useOwnerRecipes';
 import useResponsive from '../../../hooks/useResponsive';
 import OverflowTags from '../../OverflowTags/OverflowTags';
 import { IoFastFood } from 'react-icons/io5';
+import { useNavigate } from 'react-router';
+import { recipesPageWithViewRecipe } from '../../../utils/recipeNavigation';
 
-export default function Recipes() {
-  const { removeRecipe, refreshRecipes } = useRecipes();
-  const [recipes] = useAtom(recipesAtom);
+type RecipesProps = {
+  ownerId: string;
+  canEdit?: boolean;
+  /** Softer empty-state copy for public viewer (no “add recipe” hints). */
+  viewerEmptyCopy?: boolean;
+};
+
+export default function Recipes({ ownerId, canEdit = false, viewerEmptyCopy = false }: RecipesProps) {
+  const navigate = useNavigate();
+  const { removeRecipe } = useRecipes();
+  const { data: recipes, isPending } = useOwnerRecipes(ownerId);
   const [searchQuery] = useAtom(searchQueryAtom);
   const setCurrentRecipe = useAtom(currentRecipeAtom)[1];
-  const setIsViewModalVisible = useAtom(isViewModalVisibleAtom)[1];
   const setIsModalVisible = useAtom(isModalVisibleAtom)[1];
   const setCurrentStep = useAtom(currentStepAtom)[1];
   const {
     token: { padding },
   } = theme.useToken();
   const { isWidthBroken } = useResponsive({ breakpoint: { width: 610 } });
-
+  const screens = Grid.useBreakpoint();
   const isSmall = isWidthBroken;
+  const isCompactActions = !screens.md;
 
   const handleDelete = (id: string) => {
-    removeRecipe(id).then(() => refreshRecipes().then(message.success('מתכון נמחק בהצלחה')));
+    void removeRecipe(id, ownerId).then(() => message.success('מתכון נמחק בהצלחה'));
   };
 
   const showEditModal = (recipe: Recipe) => {
@@ -43,27 +52,27 @@ export default function Recipes() {
   };
 
   const showViewModal = (recipe: Recipe) => {
-    setCurrentRecipe(recipe);
-    setIsViewModalVisible(true);
+    navigate(recipesPageWithViewRecipe(ownerId, recipe.id));
   };
 
-  const filteredRecipes = recipes?.filter(recipe =>
+  const filteredRecipes = (recipes ?? []).filter(recipe =>
     searchQuery?.length
       ? recipe.name?.toLowerCase().includes((searchQuery || '').toLowerCase()) ||
         recipe.tags?.some(tag => tag.toLowerCase().includes((searchQuery || '').toLowerCase()))
       : true
   );
 
-  return !recipes ? (
+  return isPending ? (
     <Spin fullscreen size="large" tip="טוען מתכונים" />
   ) : filteredRecipes?.length ? (
     <div
       style={{
         display: 'grid',
         gridTemplateColumns: isSmall ? '1fr' : 'repeat(auto-fit, minmax(320px, 1fr))',
-        gap: padding,
-        padding,
+        gap: isCompactActions ? Math.max(8, padding / 2) : padding,
+        padding: isCompactActions ? Math.max(8, padding / 2) : padding,
         backgroundColor: '#f9f9f9',
+        minWidth: 0,
       }}
     >
       {filteredRecipes?.map(recipe => (
@@ -128,38 +137,51 @@ export default function Recipes() {
               )}
             </Flex>
           </Flex>
-          <Flex justify="space-between" style={{ padding: 16, borderTop: '1px solid #f0f0f0' }}>
+          <Flex
+            justify={isCompactActions ? 'stretch' : 'space-between'}
+            align="center"
+            wrap="wrap"
+            gap={isCompactActions ? 8 : undefined}
+            style={{ padding: 16, borderTop: '1px solid #f0f0f0' }}
+          >
             <Button
               type="primary"
               icon={<EyeOutlined />}
               onClick={() => showViewModal(recipe)}
-              style={{ borderRadius: 8 }}
+              style={{ borderRadius: 8, flex: isCompactActions ? 1 : undefined, minWidth: isCompactActions ? 0 : undefined }}
             >
               צפה
             </Button>
-            <Button
-              type="default"
-              icon={<EditOutlined />}
-              onClick={() => showEditModal(recipe)}
-              style={{ borderRadius: 8 }}
-            >
-              ערוך
-            </Button>
-            <Dropdown
-              menu={{
-                items: [
-                  {
-                    key: 'delete',
-                    icon: <DeleteOutlined />,
-                    label: 'מחק',
-                    onClick: () => handleDelete(recipe.id),
-                    danger: true,
-                  },
-                ],
-              }}
-            >
-              <Button icon={<MoreOutlined />} style={{ borderRadius: 8 }} />
-            </Dropdown>
+            {canEdit && (
+              <>
+                <Button
+                  type="default"
+                  icon={<EditOutlined />}
+                  onClick={() => showEditModal(recipe)}
+                  style={{ borderRadius: 8, flex: isCompactActions ? 1 : undefined, minWidth: isCompactActions ? 0 : undefined }}
+                >
+                  ערוך
+                </Button>
+                <Dropdown
+                  menu={{
+                    items: [
+                      {
+                        key: 'delete',
+                        icon: <DeleteOutlined />,
+                        label: 'מחק',
+                        onClick: () => handleDelete(recipe.id),
+                        danger: true,
+                      },
+                    ],
+                  }}
+                >
+                  <Button
+                    icon={<MoreOutlined />}
+                    style={{ borderRadius: 8, flex: isCompactActions ? 'none' : undefined }}
+                  />
+                </Dropdown>
+              </>
+            )}
           </Flex>
         </Flex>
       ))}
@@ -170,10 +192,18 @@ export default function Recipes() {
       description={
         <Flex vertical align="center">
           <Typography.Title level={3} style={{ fontWeight: 500, margin: 0 }}>
-            אין מתכונים/סיננתם הכל
+            {viewerEmptyCopy
+              ? searchQuery?.length
+                ? 'אין תוצאות לחיפוש'
+                : 'אין מתכונים בעמוד זה'
+              : 'אין מתכונים/סיננתם הכל'}
           </Typography.Title>
           <Typography.Text type="secondary">
-            נסו להוסיף מתכון חדש או לשנות את החיפוש
+            {viewerEmptyCopy
+              ? searchQuery?.length
+                ? 'נסו מילת חיפוש אחרת'
+                : 'המשתמש עדיין לא פרסם מתכונים'
+              : 'נסו להוסיף מתכון חדש או לשנות את החיפוש'}
           </Typography.Text>
         </Flex>
       }

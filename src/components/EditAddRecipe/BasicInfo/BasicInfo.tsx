@@ -15,16 +15,18 @@ import {
 } from "antd";
 import ImgCrop from "antd-img-crop";
 import { useAtom } from "jotai";
-import { currentRecipeAtom, recipesAtom } from "../../../atom";
+import { currentRecipeAtom } from "../../../atom";
 import { useEffect, useState } from "react";
 import { uploadImageToBB } from "../../../utils/utils";
+import { useOwnerRecipes } from "../../../hooks/useOwnerRecipes";
 
 type BasicInfoProps = {
   form: FormInstance;
+  ownerId: string;
 };
 
-export default function BasicInfo({ form }: BasicInfoProps) {
-  const [recipes] = useAtom(recipesAtom);
+export default function BasicInfo({ form, ownerId }: BasicInfoProps) {
+  const { data: recipes = [] } = useOwnerRecipes(ownerId);
   const [currentRecipe] = useAtom(currentRecipeAtom);
   const {
     token: { margin },
